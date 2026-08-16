@@ -52,18 +52,33 @@
   }));
 
   /* =========================================================
-     Cookie 永続化（実績・生涯スタッツ・レベル）
+     永続化（実績・生涯スタッツ・レベル）
+     ---------------------------------------------------------
+     Cookieには約4KB のサイズ上限があり、実績数が増えるほど
+     容量オーバーで書き込みが失敗＝進行状況ロストのリスクがある。
+     そのため localStorage を主保存先（実質無制限・消えにくい）とし、
+     Cookie はユーザーの指定どおり副保存先としてミラーする。
+     読み込み時は両方をマージし、各値は「これまでの最大値」を採用する
+     ＝どちらかが消えても、もう片方の記録が絶対に失われない設計。
+     さらに手動バックアップ（JSONファイル書き出し/読み込み）も用意する。
      ========================================================= */
+  const LS_KEY = "mejioshi_stats_v1";
   const COOKIE_KEY = "mejioshi_stats_v1";
+  const COOKIE_MAX_BYTES = 3500; // 4KB上限に対して安全マージンを取る
 
-  function setCookie(name, value, days = 730) {
+  function setCookie(name, value, days = 3650) {
     const d = new Date();
     d.setTime(d.getTime() + days * 24 * 60 * 60 * 1000);
-    document.cookie = `${name}=${encodeURIComponent(value)};expires=${d.toUTCString()};path=/;SameSite=Lax`;
+    const secure = location.protocol === "https:" ? ";Secure" : "";
+    document.cookie = `${name}=${encodeURIComponent(value)};expires=${d.toUTCString()};path=/;SameSite=Lax${secure}`;
   }
   function getCookie(name) {
     const m = document.cookie.match(new RegExp("(?:^|; )" + name + "=([^;]*)"));
     return m ? decodeURIComponent(m[1]) : null;
+  }
+  function safeParse(raw) {
+    if (!raw) return null;
+    try { return JSON.parse(raw); } catch (e) { return null; }
   }
 
   function defaultStats() {
@@ -82,31 +97,94 @@
       xp: 0,
       diffPlays: { easy: 0, normal: 0, hard: 0, oni: 0 },
       diffJackpots: { easy: 0, normal: 0, hard: 0, oni: 0 },
+      symbolJackpots: { seven: 0, bar: 0, cherry: 0, grape: 0, bell: 0, gem: 0, star: 0, lemon: 0 },
+      nightPlay: false,
+      earlyPlay: false,
       achievements: [],
     };
   }
 
+  // 2つのスタッツを「絶対に後退しない」方式でマージする（数値は最大値、実績IDは和集合）
+  function mergeStats(a, b) {
+    if (!a) a = {};
+    if (!b) b = {};
+    const merged = defaultStats();
+    const numKeys = ["totalSpins","totalStops","totalPerfect","totalGreat","totalGood","totalMiss",
+      "totalJackpot","perfectTripleCount","bestCombo","bestScore","lifetimeScore","xp"];
+    numKeys.forEach((k) => { merged[k] = Math.max(Number(a[k]) || 0, Number(b[k]) || 0); });
+    ["easy", "normal", "hard", "oni"].forEach((k) => {
+      merged.diffPlays[k] = Math.max(Number(a.diffPlays && a.diffPlays[k]) || 0, Number(b.diffPlays && b.diffPlays[k]) || 0);
+      merged.diffJackpots[k] = Math.max(Number(a.diffJackpots && a.diffJackpots[k]) || 0, Number(b.diffJackpots && b.diffJackpots[k]) || 0);
+    });
+    Object.keys(merged.symbolJackpots).forEach((k) => {
+      merged.symbolJackpots[k] = Math.max(Number(a.symbolJackpots && a.symbolJackpots[k]) || 0, Number(b.symbolJackpots && b.symbolJackpots[k]) || 0);
+    });
+    merged.nightPlay = !!(a.nightPlay || b.nightPlay);
+    merged.earlyPlay = !!(a.earlyPlay || b.earlyPlay);
+    const ids = new Set([...(Array.isArray(a.achievements) ? a.achievements : []), ...(Array.isArray(b.achievements) ? b.achievements : [])]);
+    merged.achievements = Array.from(ids);
+    return merged;
+  }
+
+  function readPersisted() {
+    const lsStats = safeParse(localStorage.getItem(LS_KEY));
+    const ckStats = safeParse(getCookie(COOKIE_KEY));
+    return mergeStats(lsStats, ckStats);
+  }
+
   function loadStats() {
-    let stats = null;
-    const raw = getCookie(COOKIE_KEY);
-    if (raw) {
-      try { stats = JSON.parse(raw); } catch (e) { stats = null; }
-    }
-    if (!stats) {
-      stats = defaultStats();
-      // 旧バージョン(localStorage)からベストスコアを引き継ぐ
+    let merged = readPersisted();
+    const hasAny = localStorage.getItem(LS_KEY) || getCookie(COOKIE_KEY);
+    if (!hasAny) {
+      // 旧バージョン(スコアのみ保存していた頃)からの引き継ぎ
       const oldBest = Number(localStorage.getItem("mejioshi_best") || 0);
-      if (oldBest > 0) stats.bestScore = oldBest;
+      if (oldBest > 0) merged.bestScore = oldBest;
     }
-    stats = Object.assign(defaultStats(), stats);
-    stats.diffPlays = Object.assign({ easy: 0, normal: 0, hard: 0, oni: 0 }, stats.diffPlays || {});
-    stats.diffJackpots = Object.assign({ easy: 0, normal: 0, hard: 0, oni: 0 }, stats.diffJackpots || {});
-    stats.achievements = stats.achievements || [];
-    return stats;
+    return merged;
   }
 
   let stats = loadStats();
-  function saveStats() { setCookie(COOKIE_KEY, JSON.stringify(stats)); }
+
+  // 保存直前に「現在ディスクにある記録」と再マージすることで、
+  // いかなる状況でも記録が後退して上書きされることがないようにする（単調増加保証）。
+  function saveStats() {
+    stats = mergeStats(stats, readPersisted());
+    try { localStorage.setItem(LS_KEY, JSON.stringify(stats)); } catch (e) { /* 容量不足等は無視して続行 */ }
+    try {
+      const json = JSON.stringify(stats);
+      if (json.length < COOKIE_MAX_BYTES) setCookie(COOKIE_KEY, json);
+      // 収まらない場合はCookieミラーをスキップ（localStorageが正として残るので実害なし）
+    } catch (e) { /* ignore */ }
+  }
+
+  /* ---------- 手動バックアップ（ブラウザ保存に依存しない最終手段） ---------- */
+  function exportBackup() {
+    const blob = new Blob([JSON.stringify(stats, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `mejioshi-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  function importBackup(file) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const parsed = safeParse(reader.result);
+      if (!parsed) { alert("バックアップファイルを読み込めませんでした。ファイルが壊れている可能性があります。"); return; }
+      stats = mergeStats(stats, parsed); // 後退させない：既存記録とマージ
+      saveStats();
+      updatePlayerUI();
+      updateStats();
+      refreshMarquee();
+      renderAchModal();
+      alert("バックアップを復元しました！（既存の記録とマージ済み）");
+    };
+    reader.onerror = () => alert("ファイルの読み込みに失敗しました。");
+    reader.readAsText(file);
+  }
 
   /* ---------- level / XP ---------- */
   function levelForXp(xp) { return Math.max(1, Math.floor(Math.sqrt(xp / 40)) + 1); }
@@ -132,30 +210,145 @@
   }
 
   /* =========================================================
-     実績定義
+     実績定義（大量生成）
      ========================================================= */
-  const ACHIEVEMENTS = [
-    { id: "first_spin",   icon: "🎬", title: "始まりの一歩",     desc: "レバーを引いてゲームをスタートする",             target: 1,     get: s => s.totalSpins },
-    { id: "spins_10",     icon: "🔄", title: "常連さん",         desc: "合計10回スピンする",                             target: 10,    get: s => s.totalSpins },
-    { id: "spins_50",     icon: "🔁", title: "スロット中毒",     desc: "合計50回スピンする",                             target: 50,    get: s => s.totalSpins },
-    { id: "spins_200",    icon: "🌀", title: "回転の化身",       desc: "合計200回スピンする",                            target: 200,   get: s => s.totalSpins },
-    { id: "first_perfect",icon: "💫", title: "会心の一押し",     desc: "PERFECT判定を1回出す",                          target: 1,     get: s => s.totalPerfect },
-    { id: "perfect_50",   icon: "✨", title: "精密機械",         desc: "PERFECT判定を合計50回出す",                     target: 50,    get: s => s.totalPerfect },
-    { id: "perfect_triple",icon:"🌈", title: "トリプルパーフェクト", desc: "3リール全てPERFECTで揃える",                target: 1,     get: s => s.perfectTripleCount },
-    { id: "first_jackpot",icon: "🎉", title: "初ジャックポット", desc: "JACKPOTを1回出す",                              target: 1,     get: s => s.totalJackpot },
-    { id: "jackpot_10",   icon: "🏆", title: "常勝の腕",         desc: "JACKPOTを合計10回出す",                         target: 10,    get: s => s.totalJackpot },
-    { id: "jackpot_50",   icon: "👑", title: "ジャックポット王", desc: "JACKPOTを合計50回出す",                         target: 50,    get: s => s.totalJackpot },
-    { id: "combo_5",      icon: "🔥", title: "5連続ヒット",      desc: "コンボを5以上つなげる",                         target: 5,     get: s => s.bestCombo },
-    { id: "combo_10",     icon: "🔥", title: "コンボマスター",   desc: "コンボを10以上つなげる",                        target: 10,    get: s => s.bestCombo },
-    { id: "combo_20",     icon: "⚡", title: "無双コンボ",       desc: "コンボを20以上つなげる",                        target: 20,    get: s => s.bestCombo },
-    { id: "combo_30",     icon: "☄️", title: "止まらぬ勢い",     desc: "コンボを30以上つなげる",                        target: 30,    get: s => s.bestCombo },
-    { id: "oni_jackpot",  icon: "😈", title: "鬼を制す",         desc: "難易度「鬼」でJACKPOTを出す",                   target: 1,     get: s => s.diffJackpots.oni },
-    { id: "all_diff_jackpot",icon:"🎯", title:"全難易度制覇",   desc: "EASY / NORMAL / HARD / 鬼 全てでJACKPOTを出す", target: 4,     get: s => ["easy","normal","hard","oni"].filter(k => s.diffJackpots[k] > 0).length },
-    { id: "score_10000",  icon: "💰", title: "百戦錬磨",         desc: "生涯獲得スコア 10,000pt 到達",                  target: 10000, get: s => s.lifetimeScore },
-    { id: "score_100000", icon: "💎", title: "伝説の記録",       desc: "生涯獲得スコア 100,000pt 到達",                 target: 100000,get: s => s.lifetimeScore },
-    { id: "level_10",     icon: "🌟", title: "レベル10到達",     desc: "プレイヤーレベル10に到達する",                  target: 10,    get: s => levelForXp(s.xp) },
-    { id: "level_25",     icon: "👑", title: "頂点への道",       desc: "プレイヤーレベル25に到達する",                  target: 25,    get: s => levelForXp(s.xp) },
+  function fmt(n) { return n.toLocaleString("ja-JP"); }
+
+  // マイルストーン系のトラック定義。thresholds の数だけ自動で実績が生成される。
+  const MILESTONE_TRACKS = [
+    {
+      id: "spins", icon: "🔄", category: "スピン回数", get: s => s.totalSpins,
+      thresholds: [1, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000],
+      label: t => (t === 1 ? "始まりの一歩" : `スピン ${fmt(t)}回`),
+      desc: t => (t === 1 ? "レバーを引いてゲームをスタートする" : `合計${fmt(t)}回スピンする`),
+    },
+    {
+      id: "perfect", icon: "✨", category: "PERFECT", get: s => s.totalPerfect,
+      thresholds: [1, 10, 25, 50, 100, 250, 500],
+      label: t => (t === 1 ? "会心の一押し" : `PERFECT ${fmt(t)}回`),
+      desc: t => `PERFECT判定を合計${fmt(t)}回出す`,
+    },
+    {
+      id: "great", icon: "🌟", category: "GREAT", get: s => s.totalGreat,
+      thresholds: [10, 50, 100, 250],
+      label: t => `GREAT ${fmt(t)}回`,
+      desc: t => `GREAT判定を合計${fmt(t)}回出す`,
+    },
+    {
+      id: "jackpot", icon: "🎉", category: "JACKPOT回数", get: s => s.totalJackpot,
+      thresholds: [1, 5, 10, 25, 50, 100, 250, 500, 1000],
+      label: t => (t === 1 ? "初ジャックポット" : `ジャックポット ${fmt(t)}回`),
+      desc: t => `JACKPOTを合計${fmt(t)}回出す`,
+    },
+    {
+      id: "combo", icon: "🔥", category: "コンボ", get: s => s.bestCombo,
+      thresholds: [3, 5, 8, 10, 15, 20, 25, 30, 40, 50],
+      label: t => `${t}連続ヒット`,
+      desc: t => `コンボを${t}以上つなげる`,
+    },
+    {
+      id: "score", icon: "💰", category: "生涯スコア", get: s => s.lifetimeScore,
+      thresholds: [1000, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1000000, 2500000],
+      label: t => `生涯スコア ${fmt(t)}pt`,
+      desc: t => `生涯獲得スコア ${fmt(t)}pt に到達する`,
+    },
+    {
+      id: "level", icon: "👑", category: "レベル", get: s => levelForXp(s.xp),
+      thresholds: [5, 10, 15, 20, 25, 30, 40, 50],
+      label: t => `レベル${t}到達`,
+      desc: t => `プレイヤーレベル${t}に到達する`,
+    },
+    {
+      id: "triple", icon: "🌈", category: "トリプルPERFECT", get: s => s.perfectTripleCount,
+      thresholds: [1, 5, 10, 25, 50],
+      label: t => (t === 1 ? "トリプルパーフェクト" : `トリプルPERFECT ${fmt(t)}回`),
+      desc: t => `3リール全てPERFECTで揃えることを合計${fmt(t)}回達成する`,
+    },
+    {
+      id: "miss", icon: "💦", category: "ドンマイ実績", get: s => s.totalMiss,
+      thresholds: [10, 50, 100, 250],
+      label: t => `ドンマイ ${fmt(t)}回`,
+      desc: t => `MISSを合計${fmt(t)}回経験する（失敗は成功のもと！）`,
+    },
   ];
+
+  function buildMilestoneAchievements() {
+    const list = [];
+    MILESTONE_TRACKS.forEach((track) => {
+      track.thresholds.forEach((t) => {
+        list.push({
+          id: `${track.id}_${t}`,
+          icon: track.icon,
+          category: track.category,
+          title: track.label(t),
+          desc: track.desc(t),
+          target: t,
+          get: track.get,
+        });
+      });
+    });
+    return list;
+  }
+
+  const DIFF_LABELS = { easy: "EASY", normal: "NORMAL", hard: "HARD", oni: "鬼" };
+  const DIFF_ICONS = { easy: "🌱", normal: "⚙️", hard: "🔥", oni: "😈" };
+  function buildDifficultyAchievements() {
+    const list = [];
+    Object.keys(DIFF_LABELS).forEach((k) => {
+      list.push({
+        id: `play_${k}`, icon: DIFF_ICONS[k], category: "難易度チャレンジ",
+        title: `${DIFF_LABELS[k]}に挑戦`, desc: `難易度「${DIFF_LABELS[k]}」でプレイする`,
+        target: 1, get: s => s.diffPlays[k],
+      });
+      list.push({
+        id: `jackpot_diff_${k}`, icon: DIFF_ICONS[k], category: "難易度チャレンジ",
+        title: `${DIFF_LABELS[k]}でJACKPOT`, desc: `難易度「${DIFF_LABELS[k]}」でJACKPOTを出す`,
+        target: 1, get: s => s.diffJackpots[k],
+      });
+    });
+    list.push({
+      id: "all_diff_jackpot", icon: "🎯", category: "難易度チャレンジ",
+      title: "全難易度制覇", desc: "EASY / NORMAL / HARD / 鬼 全てでJACKPOTを出す",
+      target: 4, get: s => ["easy", "normal", "hard", "oni"].filter(k => s.diffJackpots[k] > 0).length,
+    });
+    return list;
+  }
+
+  const SYMBOL_META = {
+    seven: { icon: "7️⃣", name: "7" }, bar: { icon: "▬", name: "BAR" },
+    cherry: { icon: "🍒", name: "チェリー" }, grape: { icon: "🍇", name: "ぶどう" },
+    bell: { icon: "🔔", name: "ベル" }, gem: { icon: "💎", name: "ダイヤ" },
+    star: { icon: "⭐", name: "スター" }, lemon: { icon: "🍋", name: "レモン" },
+  };
+  function buildSymbolAchievements() {
+    return Object.keys(SYMBOL_META).map((id) => ({
+      id: `symbol_${id}`, icon: SYMBOL_META[id].icon, category: "シンボルマスター",
+      title: `${SYMBOL_META[id].name}マスター`, desc: `「${SYMBOL_META[id].name}」の絵柄でJACKPOTを出す`,
+      target: 1, get: s => (s.symbolJackpots && s.symbolJackpots[id]) || 0,
+    }));
+  }
+
+  function buildSpecialAchievements() {
+    return [
+      { id: "night_owl", icon: "🌙", category: "特殊条件", title: "夜更かしの目押し師", desc: "深夜0時〜4時にプレイする", target: 1, get: s => (s.nightPlay ? 1 : 0) },
+      { id: "early_bird", icon: "🌅", category: "特殊条件", title: "早起きは三文の徳", desc: "早朝5時〜7時にプレイする", target: 1, get: s => (s.earlyPlay ? 1 : 0) },
+    ];
+  }
+
+  const ACHIEVEMENTS = [
+    ...buildMilestoneAchievements(),
+    ...buildDifficultyAchievements(),
+    ...buildSymbolAchievements(),
+    ...buildSpecialAchievements(),
+  ];
+  // コンプリート実績（自分自身を除いた全実績を解除すると達成）
+  const COMPLETIONIST = {
+    id: "completionist", icon: "🏅", category: "究極の証",
+    title: "目押しの神、降臨", desc: "他の実績を全て解除する",
+    target: ACHIEVEMENTS.length,
+    get: s => s.achievements.filter(id => id !== "completionist").length,
+  };
+  ACHIEVEMENTS.push(COMPLETIONIST);
 
   function checkAchievements() {
     const newly = [];
@@ -201,6 +394,9 @@
   const levelupBanner = $("#levelupBanner");
   const cabinetLights = $("#cabinetLights");
   const ambientLayer = $("#ambientLayer");
+  const backupBtn = $("#backupBtn");
+  const restoreBtn = $("#restoreBtn");
+  const restoreFileInput = $("#restoreFileInput");
 
   reels.forEach((r, i) => {
     r.stripEl = document.getElementById("strip" + i);
@@ -298,6 +494,10 @@
     leverBtn.disabled = true;
     leverBtn.classList.add("spinning");
 
+    const hour = new Date().getHours();
+    if (hour >= 0 && hour < 4) stats.nightPlay = true;
+    if (hour >= 5 && hour < 7) stats.earlyPlay = true;
+
     stats.totalSpins++;
     stats.diffPlays[currentDiffKey]++;
     saveStats();
@@ -315,6 +515,7 @@
         roundPointsAccum += 1500;
         stats.totalJackpot++;
         stats.diffJackpots[currentDiffKey]++;
+        if (stats.symbolJackpots[currentTarget.id] !== undefined) stats.symbolJackpots[currentTarget.id]++;
         if (reels.every((r) => r.grade === "PERFECT")) stats.perfectTripleCount++;
         showBanner("JACKPOT!!", "show-jackpot");
         spawnConfetti(70);
@@ -602,28 +803,53 @@
   }
 
   /* ---------- achievements modal ---------- */
+  function renderAchCard(a) {
+    const unlocked = stats.achievements.includes(a.id);
+    const cur = Math.min(a.target, a.get(stats));
+    const pct = Math.round((cur / a.target) * 100);
+    return `
+      <div class="ach-card ${unlocked ? "unlocked" : "locked"}">
+        <div class="ach-icon">${unlocked ? a.icon : "🔒"}</div>
+        <div class="ach-name">${a.title}</div>
+        <div class="ach-desc">${a.desc}</div>
+        ${unlocked
+          ? `<div class="ach-done">達成済み ✓</div>`
+          : `<div class="ach-progress"><div class="ach-progress-fill" style="width:${pct}%"></div></div><div class="ach-progress-text">${cur.toLocaleString()} / ${a.target.toLocaleString()}</div>`
+        }
+      </div>`;
+  }
+
   function renderAchModal() {
     modalStatsGrid.innerHTML = `
-      <div class="mstat"><span>総スピン数</span><b>${stats.totalSpins}</b></div>
-      <div class="mstat"><span>総JACKPOT</span><b>${stats.totalJackpot}</b></div>
-      <div class="mstat"><span>ベストコンボ</span><b>${stats.bestCombo}</b></div>
-      <div class="mstat"><span>PERFECT回数</span><b>${stats.totalPerfect}</b></div>
+      <div class="mstat"><span>総スピン数</span><b>${fmt(stats.totalSpins)}</b></div>
+      <div class="mstat"><span>総JACKPOT</span><b>${fmt(stats.totalJackpot)}</b></div>
+      <div class="mstat"><span>ベストコンボ</span><b>${fmt(stats.bestCombo)}</b></div>
+      <div class="mstat"><span>PERFECT回数</span><b>${fmt(stats.totalPerfect)}</b></div>
       <div class="mstat"><span>生涯スコア</span><b>${stats.lifetimeScore.toLocaleString()}</b></div>
       <div class="mstat"><span>実績解除</span><b>${stats.achievements.length} / ${ACHIEVEMENTS.length}</b></div>
     `;
-    achGrid.innerHTML = ACHIEVEMENTS.map((a) => {
-      const unlocked = stats.achievements.includes(a.id);
-      const cur = Math.min(a.target, a.get(stats));
-      const pct = Math.round((cur / a.target) * 100);
+
+    // カテゴリごとにグループ化して表示（実績数が多いので見やすく整理）
+    const categories = [];
+    const byCategory = {};
+    ACHIEVEMENTS.forEach((a) => {
+      const cat = a.category || "その他";
+      if (!byCategory[cat]) { byCategory[cat] = []; categories.push(cat); }
+      byCategory[cat].push(a);
+    });
+
+    achGrid.innerHTML = categories.map((cat) => {
+      const items = byCategory[cat];
+      const unlockedCount = items.filter((a) => stats.achievements.includes(a.id)).length;
       return `
-        <div class="ach-card ${unlocked ? "unlocked" : "locked"}">
-          <div class="ach-icon">${unlocked ? a.icon : "🔒"}</div>
-          <div class="ach-name">${a.title}</div>
-          <div class="ach-desc">${a.desc}</div>
-          ${unlocked
-            ? `<div class="ach-done">達成済み ✓</div>`
-            : `<div class="ach-progress"><div class="ach-progress-fill" style="width:${pct}%"></div></div><div class="ach-progress-text">${cur.toLocaleString()} / ${a.target.toLocaleString()}</div>`
-          }
+        <div class="ach-section">
+          <div class="ach-section-head">
+            <h3>${cat}</h3>
+            <span>${unlockedCount} / ${items.length}</span>
+          </div>
+          <div class="ach-section-grid">
+            ${items.map(renderAchCard).join("")}
+          </div>
         </div>`;
     }).join("");
   }
@@ -726,6 +952,16 @@
   achBtn.addEventListener("click", () => { ensureAudio(); openAchModal(); });
   achClose.addEventListener("click", closeAchModal);
   achModal.addEventListener("click", (e) => { if (e.target === achModal) closeAchModal(); });
+
+  if (backupBtn) backupBtn.addEventListener("click", exportBackup);
+  if (restoreBtn && restoreFileInput) {
+    restoreBtn.addEventListener("click", () => restoreFileInput.click());
+    restoreFileInput.addEventListener("change", () => {
+      const file = restoreFileInput.files && restoreFileInput.files[0];
+      if (file) importBackup(file);
+      restoreFileInput.value = "";
+    });
+  }
 
   window.addEventListener("resize", () => {
     reels.forEach((r) => {

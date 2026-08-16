@@ -889,10 +889,66 @@ html,body{
 .mstat b{ font-size:1.1rem; color: var(--gold); font-variant-numeric: tabular-nums; }
 
 .ach-grid{
-  display:grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px,1fr));
-  gap:12px;
+  display:flex;
+  flex-direction:column;
+  gap:22px;
 }
+.ach-section-head{
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  margin-bottom:10px;
+  padding-bottom:6px;
+  border-bottom:1px solid var(--line);
+}
+.ach-section-head h3{
+  margin:0;
+  font-size:.88rem;
+  letter-spacing:.04em;
+  color: var(--cyan);
+  text-shadow: 0 0 8px rgba(61,242,255,.4);
+}
+.ach-section-head span{
+  font-size:.72rem;
+  color: var(--ink-dim);
+  font-variant-numeric: tabular-nums;
+}
+.ach-section-grid{
+  display:grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px,1fr));
+  gap:10px;
+}
+
+.backup-bar{
+  margin-top:24px;
+  padding-top:18px;
+  border-top:1px solid var(--line);
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+  align-items:center;
+  text-align:center;
+}
+.backup-note{
+  margin:0;
+  font-size:.68rem;
+  color: var(--ink-dim);
+  max-width:520px;
+  line-height:1.5;
+}
+.backup-btns{ display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
+.backup-btn{
+  border:1px solid rgba(255,255,255,.15);
+  background: rgba(255,255,255,.04);
+  color: var(--ink);
+  padding:9px 16px;
+  border-radius:12px;
+  font-weight:700;
+  font-size:.74rem;
+  cursor:pointer;
+  transition: background .15s ease, transform .15s ease;
+}
+.backup-btn:hover{ background: rgba(255,255,255,.1); transform: translateY(-2px); }
 .ach-card{
   position:relative;
   background: rgba(255,255,255,.03);
