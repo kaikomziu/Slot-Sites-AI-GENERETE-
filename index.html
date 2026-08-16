@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no">
+<title>目押しマスター | Slot Timing Practice</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎰</text></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="bg-fx">
+  <div class="beam beam1"></div>
+  <div class="beam beam2"></div>
+  <div class="beam beam3"></div>
+  <div class="grid-floor"></div>
+</div>
+
+<div class="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-icon">🎰</span>
+      <div class="brand-text">
+        <h1>目押し<span class="accent">マスター</span></h1>
+        <p>SLOT TIMING PRACTICE</p>
+      </div>
+    </div>
+
+    <div class="stat-cluster">
+      <div class="stat-chip">
+        <span class="stat-label">SCORE</span>
+        <span class="stat-value" id="scoreVal">0</span>
+      </div>
+      <div class="stat-chip">
+        <span class="stat-label">BEST</span>
+        <span class="stat-value" id="bestVal">0</span>
+      </div>
+      <div class="stat-chip combo-chip">
+        <span class="stat-label">COMBO</span>
+        <span class="stat-value" id="comboVal">0</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="stage">
+
+    <section class="target-panel">
+      <div class="target-label">TARGET</div>
+      <div class="target-symbol" id="targetSymbol">🍒</div>
+      <div class="target-hint" id="targetHint">レバーを引いてスタート</div>
+    </section>
+
+    <section class="cabinet">
+      <div class="cabinet-glow"></div>
+
+      <div class="payline-tag left">PAY LINE</div>
+      <div class="payline-tag right">PAY LINE</div>
+
+      <div class="reels" id="reels">
+        <!-- reel 1 -->
+        <div class="reel-unit">
+          <div class="reel-window" data-reel="0">
+            <div class="reel-strip" id="strip0"></div>
+            <div class="reel-shade top"></div>
+            <div class="reel-shade bottom"></div>
+            <div class="payline"></div>
+          </div>
+          <button class="stop-btn" id="stop0" data-reel="0">
+            <span class="key">Z</span>
+            <span class="btn-glow"></span>
+          </button>
+          <div class="judge-badge" id="judge0"></div>
+        </div>
+
+        <!-- reel 2 -->
+        <div class="reel-unit">
+          <div class="reel-window" data-reel="1">
+            <div class="reel-strip" id="strip1"></div>
+            <div class="reel-shade top"></div>
+            <div class="reel-shade bottom"></div>
+            <div class="payline"></div>
+          </div>
+          <button class="stop-btn" id="stop1" data-reel="1">
+            <span class="key">X</span>
+            <span class="btn-glow"></span>
+          </button>
+          <div class="judge-badge" id="judge1"></div>
+        </div>
+
+        <!-- reel 3 -->
+        <div class="reel-unit">
+          <div class="reel-window" data-reel="2">
+            <div class="reel-strip" id="strip2"></div>
+            <div class="reel-shade top"></div>
+            <div class="reel-shade bottom"></div>
+            <div class="payline"></div>
+          </div>
+          <button class="stop-btn" id="stop2" data-reel="2">
+            <span class="key">C</span>
+            <span class="btn-glow"></span>
+          </button>
+          <div class="judge-badge" id="judge2"></div>
+        </div>
+      </div>
+
+      <div class="result-banner" id="resultBanner"></div>
+    </section>
+
+    <section class="control-panel">
+      <div class="difficulty-select">
+        <span class="panel-label">難易度</span>
+        <div class="diff-btns" id="diffBtns">
+          <button class="diff-btn" data-speed="6">EASY</button>
+          <button class="diff-btn active" data-speed="10">NORMAL</button>
+          <button class="diff-btn" data-speed="15">HARD</button>
+          <button class="diff-btn" data-speed="22">鬼</button>
+        </div>
+      </div>
+
+      <button class="lever-btn" id="leverBtn">
+        <span class="lever-icon">🕹️</span>
+        <span class="lever-text">START</span>
+        <span class="lever-sub">SPACE</span>
+      </button>
+
+      <div class="sound-toggle">
+        <span class="panel-label">SOUND</span>
+        <button class="toggle-btn active" id="soundBtn">ON</button>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="foot-note">
+    <p>各リールのボタン（<b>Z / X / C</b>）またはクリックでベルを狙って止めよう。3つ揃うと <b>JACKPOT</b>！</p>
+  </footer>
+</div>
+
+<div class="particle-layer" id="particleLayer"></div>
+
+<script src="script.js"></script>
+</body>
+</html>
