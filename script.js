@@ -19,8 +19,16 @@
      バージョン / 更新履歴
      変更を加えるたびに、ここに新しいバージョンと日時を追記すること。
      ========================================================= */
-  const APP_VERSION = "1.3.0";
+  const APP_VERSION = "1.4.0";
   const CHANGELOG = [
+    {
+      version: "1.4.0", date: "2026-08-17",
+      changes: [
+        "演出を大幅強化：JACKPOT時にキャビネットのパンチ演出、光線バースト、絵文字混じりの豪華な紙吹雪、リングパルスを追加",
+        "光過敏の方への配慮として、演出は「点滅」ではなく滑らかな明滅・拡大縮小に統一。JACKPOT時の画面フラッシュは真っ白な強い光から、暖色の柔らかいグローに変更。電飾ランプの明滅も穏やかに調整",
+        "OS/ブラウザの「視差効果を減らす」設定（prefers-reduced-motion）に対応し、常時ループする装飾アニメーションを自動的に停止するように",
+      ],
+    },
     {
       version: "1.3.0", date: "2026-08-17",
       changes: ["サイト内に更新履歴（バージョン表示）機能を追加。フッターのバージョン番号から変更履歴を確認できるように"],
@@ -557,6 +565,8 @@
         showBanner("JACKPOT!!", "show-jackpot");
         spawnConfetti(70);
         flashScreen();
+        punchCabinet();
+        spawnJackpotRays();
         playJackpot();
         targetHintEl.textContent = "パーフェクト揃い！次のラウンドへ";
       } else if (hits > 0) {
@@ -585,10 +595,27 @@
   }
 
   function flashScreen() {
+    if (prefersReducedMotion()) return; // 光過敏の方への配慮：モーション低減設定では表示しない
     const flash = document.createElement("div");
     flash.className = "screen-flash";
     document.body.appendChild(flash);
-    setTimeout(() => flash.remove(), 500);
+    setTimeout(() => flash.remove(), 900);
+  }
+
+  function punchCabinet() {
+    if (!cabinet) return;
+    cabinet.classList.remove("punch");
+    void cabinet.offsetWidth;
+    cabinet.classList.add("punch");
+    setTimeout(() => cabinet.classList.remove("punch"), 550);
+  }
+
+  function spawnJackpotRays() {
+    if (prefersReducedMotion() || !cabinet) return;
+    const rays = document.createElement("div");
+    rays.className = "jackpot-rays";
+    cabinet.appendChild(rays);
+    setTimeout(() => rays.remove(), 1900);
   }
 
   /* ---------- landing / pull-in logic ----------
@@ -742,44 +769,86 @@
   }
 
   /* ---------- particles ---------- */
+  function prefersReducedMotion() {
+    return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+
+  function spawnRingPulse(el, color) {
+    if (prefersReducedMotion()) return; // 単発の拡大リングのみだが、念のため低減設定では省略
+    const rect = el.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const ring = document.createElement("div");
+    ring.className = "ring-pulse";
+    const size = 70;
+    ring.style.left = cx + "px";
+    ring.style.top = cy + "px";
+    ring.style.width = size + "px";
+    ring.style.height = size + "px";
+    ring.style.borderColor = color;
+    particleLayer.appendChild(ring);
+    setTimeout(() => ring.remove(), 700);
+  }
+
   function spawnBurstAt(el, grade) {
+    if (prefersReducedMotion()) return;
     const rect = el.getBoundingClientRect();
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
     const colors = { PERFECT: "#ffd25f", GREAT: "#39ff8f", GOOD: "#3df2ff" };
     const color = colors[grade] || "#fff";
-    const count = grade === "PERFECT" ? 18 : 10;
+    if (grade === "PERFECT" || grade === "GREAT") spawnRingPulse(el, color);
+    const count = grade === "PERFECT" ? 26 : grade === "GREAT" ? 16 : 10;
+    const sparkleChars = grade === "PERFECT" ? ["✨", "⭐", "💫"] : [];
     for (let i = 0; i < count; i++) {
+      const useSparkle = sparkleChars.length && i % 3 === 0;
       const p = document.createElement("div");
       p.className = "particle burst";
       const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
-      const dist = 40 + Math.random() * 60;
+      const dist = 40 + Math.random() * (grade === "PERFECT" ? 90 : 60);
       p.style.setProperty("--dx", Math.cos(angle) * dist + "px");
       p.style.setProperty("--dy", Math.sin(angle) * dist + "px");
-      p.style.setProperty("--dur", 500 + Math.random() * 400 + "ms");
-      const size = 4 + Math.random() * 5;
-      p.style.width = size + "px";
-      p.style.height = size + "px";
+      p.style.setProperty("--dur", 500 + Math.random() * 500 + "ms");
       p.style.left = cx + "px";
       p.style.top = cy + "px";
-      p.style.background = color;
-      p.style.boxShadow = `0 0 8px ${color}`;
+      if (useSparkle) {
+        p.textContent = sparkleChars[rand(sparkleChars.length)];
+        p.style.fontSize = 12 + Math.random() * 8 + "px";
+        p.style.background = "transparent";
+      } else {
+        const size = 4 + Math.random() * 5;
+        p.style.width = size + "px";
+        p.style.height = size + "px";
+        p.style.background = color;
+        p.style.boxShadow = `0 0 8px ${color}`;
+      }
       particleLayer.appendChild(p);
-      setTimeout(() => p.remove(), 1000);
+      setTimeout(() => p.remove(), 1100);
     }
   }
 
+  const CONFETTI_EMOJI = ["🍒", "💎", "⭐", "🔔", "🍋", "✨"];
   function spawnConfetti(count) {
+    if (prefersReducedMotion()) return;
     const colors = ["#ffd25f", "#ff3d81", "#8b5cf6", "#3df2ff", "#39ff8f"];
     const w = window.innerWidth;
     for (let i = 0; i < count; i++) {
+      const useEmoji = i % 5 === 0;
       const c = document.createElement("div");
       c.className = "confetti";
       c.style.left = Math.random() * w + "px";
-      c.style.background = colors[rand(colors.length)];
       c.style.setProperty("--dur", 1800 + Math.random() * 1400 + "ms");
       c.style.animationDelay = Math.random() * 300 + "ms";
-      c.style.borderRadius = Math.random() > 0.5 ? "50%" : "2px";
+      if (useEmoji) {
+        c.textContent = CONFETTI_EMOJI[rand(CONFETTI_EMOJI.length)];
+        c.style.background = "transparent";
+        c.style.width = "auto";
+        c.style.height = "auto";
+        c.style.fontSize = 16 + Math.random() * 8 + "px";
+      } else {
+        c.style.background = colors[rand(colors.length)];
+        c.style.borderRadius = Math.random() > 0.5 ? "50%" : "2px";
+      }
       particleLayer.appendChild(c);
       setTimeout(() => c.remove(), 3600);
     }
@@ -787,6 +856,7 @@
 
   function setupAmbientParticles() {
     if (!ambientLayer) return;
+    if (prefersReducedMotion()) return; // 低減設定では常時ループする背景演出を出さない
     const colors = ["#ffd25f", "#ff3d81", "#3df2ff", "#8b5cf6"];
     const count = 22;
     for (let i = 0; i < count; i++) {

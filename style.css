@@ -418,9 +418,11 @@ html,body{
   filter: drop-shadow(0 0 20px rgba(255,178,32,.6));
 }
 @keyframes bannerJackpot{
-  0%{ opacity:0; transform: translate(-50%,-50%) scale(.4) rotate(-8deg); background-position:0% 50%; }
-  15%{ opacity:1; transform: translate(-50%,-50%) scale(1.15) rotate(2deg); }
-  25%{ transform: translate(-50%,-50%) scale(1) rotate(0); }
+  0%{ opacity:0; transform: translate(-50%,-50%) scale(.3) rotate(-10deg); background-position:0% 50%; }
+  14%{ opacity:1; transform: translate(-50%,-50%) scale(1.22) rotate(3deg); }
+  20%{ transform: translate(-50%,-50%) scale(.94) rotate(-2deg); }
+  26%{ transform: translate(-50%,-50%) scale(1.06) rotate(1deg); }
+  32%{ transform: translate(-50%,-50%) scale(1) rotate(0); }
   80%{ opacity:1; background-position:100% 50%; }
   100%{ opacity:0; transform: translate(-50%,-50%) scale(1) translateY(-20px); }
 }
@@ -614,6 +616,8 @@ html,body{
   position:absolute;
   border-radius:50%;
   opacity:0;
+  line-height:1;
+  text-align:center;
 }
 .particle.burst{
   animation: burstFly var(--dur,900ms) ease-out forwards;
@@ -774,11 +778,12 @@ html,body{
   border-radius:50%;
   background: var(--gold);
   box-shadow: 0 0 4px rgba(255,178,32,.6);
-  animation: bulbBlink 1.8s ease-in-out infinite;
+  animation: bulbTwinkle 2.6s ease-in-out infinite;
 }
-@keyframes bulbBlink{
-  0%,100%{ background: var(--gold); box-shadow:0 0 10px rgba(255,178,32,.9); opacity:1; }
-  50%{ background: var(--pink); box-shadow:0 0 10px rgba(255,61,129,.9); opacity:.4; }
+/* 点滅ではなく、ゆっくり色が移ろう「きらめき」に留める（光過敏の方への配慮） */
+@keyframes bulbTwinkle{
+  0%,100%{ background: var(--gold); box-shadow:0 0 10px rgba(255,178,32,.75); opacity:1; }
+  50%{ background: var(--pink); box-shadow:0 0 10px rgba(255,61,129,.75); opacity:.68; }
 }
 
 /* ---------------- combo heat meter ---------------- */
@@ -795,16 +800,68 @@ html,body{
   50%{ transform: scale(1.06); }
 }
 
-/* ---------------- screen flash (jackpot) ---------------- */
+/* ---------------- screen bloom (jackpot) ----------------
+   光過敏の方への配慮として、真っ白な強いフラッシュは使わず、
+   暖色の柔らかいグロー（じわっと現れてゆっくり消える）に留める。 */
 .screen-flash{
   position:fixed; inset:0; z-index:90;
-  background: radial-gradient(circle, rgba(255,255,255,.9), rgba(255,178,32,.3) 40%, transparent 70%);
+  background: radial-gradient(circle, rgba(255,205,110,.42), rgba(255,120,170,.18) 45%, transparent 72%);
   pointer-events:none;
-  animation: flashOut .5s ease-out forwards;
+  animation: bloomInOut 900ms cubic-bezier(.2,.8,.3,1) forwards;
 }
-@keyframes flashOut{
-  0%{ opacity:1; }
+@keyframes bloomInOut{
+  0%{ opacity:0; }
+  25%{ opacity:1; }
   100%{ opacity:0; }
+}
+
+/* ---------------- jackpot: cabinet punch & 光線バースト ---------------- */
+.cabinet.punch{ animation: cabinetPunch .5s cubic-bezier(.2,1.4,.4,1); }
+@keyframes cabinetPunch{
+  0%{ transform: scale(1); }
+  35%{ transform: scale(1.025); }
+  100%{ transform: scale(1); }
+}
+.jackpot-rays{
+  position:absolute;
+  top:50%; left:50%;
+  width:160vmax; height:160vmax;
+  transform: translate(-50%,-50%) rotate(0deg);
+  background: conic-gradient(from 0deg,
+    rgba(255,178,32,.16) 0deg, transparent 18deg,
+    rgba(255,61,129,.14) 40deg, transparent 58deg,
+    rgba(139,92,246,.14) 80deg, transparent 98deg,
+    rgba(61,242,255,.14) 120deg, transparent 138deg,
+    rgba(255,178,32,.16) 160deg, transparent 178deg,
+    rgba(255,61,129,.14) 200deg, transparent 218deg,
+    rgba(139,92,246,.14) 240deg, transparent 258deg,
+    rgba(61,242,255,.14) 280deg, transparent 298deg,
+    rgba(255,178,32,.16) 320deg, transparent 338deg, transparent 360deg);
+  pointer-events:none;
+  z-index:1;
+  opacity:0;
+  animation: raysBurst 1.8s cubic-bezier(.15,.7,.3,1) forwards;
+}
+@keyframes raysBurst{
+  0%{ opacity:0; transform: translate(-50%,-50%) rotate(0deg) scale(.4); }
+  20%{ opacity:1; }
+  100%{ opacity:0; transform: translate(-50%,-50%) rotate(45deg) scale(1); }
+}
+
+/* ---------------- ヒット時のリングパルス（単発・非点滅） ---------------- */
+.ring-pulse{
+  position:fixed;
+  border-radius:50%;
+  border:3px solid var(--gold);
+  pointer-events:none;
+  z-index:55;
+  transform: translate(-50%,-50%) scale(.3);
+  opacity:.9;
+  animation: ringExpand 620ms ease-out forwards;
+}
+@keyframes ringExpand{
+  0%{ transform: translate(-50%,-50%) scale(.3); opacity:.9; }
+  100%{ transform: translate(-50%,-50%) scale(2.6); opacity:0; }
 }
 
 /* ---------------- toast (achievement unlock) ---------------- */
@@ -1072,4 +1129,26 @@ html,body{
   .player-bar{ flex-wrap:wrap; border-radius:20px; }
   .ach-btn{ order:3; width:100%; text-align:center; }
   .marquee-track{ font-size:.66rem; }
+}
+
+/* =========================================================
+   モーション低減設定への対応（OS/ブラウザの「視差効果を減らす」設定）
+   常時ループする装飾アニメーションを止め、演出は最小限のフェードに留める。
+   ========================================================= */
+@media (prefers-reduced-motion: reduce){
+  *, *::before, *::after{
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .beam, .amb-dot, .bulb, .marquee-track, .xp-fill::after,
+  .ach-card.unlocked::before, .brand-text h1, .cabinet-glow,
+  .combo-chip.heat-3, .combo-chip.heat-4, .lever-btn.spinning{
+    animation: none !important;
+  }
+  .grid-floor{ display:none; }
+  .screen-flash, .jackpot-rays, .ring-pulse, .confetti, .particle.burst{
+    display:none !important;
+  }
 }
