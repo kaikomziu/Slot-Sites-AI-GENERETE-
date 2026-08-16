@@ -147,12 +147,23 @@
 
   <footer class="foot-note">
     <p>各リールのボタン（<b>Z / X / C</b>）またはクリックでベルを狙って止めよう。3つ揃うと <b>JACKPOT</b>！</p>
+    <button class="version-badge" id="versionBtn">v0.0.0 · ----/--/--</button>
   </footer>
 </div>
 
 <div class="particle-layer" id="particleLayer"></div>
 <div class="toast-layer" id="toastLayer"></div>
 <div class="levelup-banner" id="levelupBanner"></div>
+
+<div class="modal-overlay" id="changelogModal">
+  <div class="modal-panel">
+    <div class="modal-header">
+      <h2>🗒️ 更新履歴</h2>
+      <button class="modal-close" id="changelogClose">✕</button>
+    </div>
+    <div class="changelog-list" id="changelogList"></div>
+  </div>
+</div>
 
 <div class="modal-overlay" id="achModal">
   <div class="modal-panel">

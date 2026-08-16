@@ -546,6 +546,63 @@ html,body{
   padding-top:6px;
 }
 .foot-note b{ color: var(--gold); }
+.version-badge{
+  display:inline-block;
+  margin-top:10px;
+  border:1px solid var(--line);
+  background: rgba(255,255,255,.03);
+  color: var(--ink-dim);
+  padding:5px 14px;
+  border-radius:999px;
+  font-size:.66rem;
+  font-weight:700;
+  letter-spacing:.04em;
+  cursor:pointer;
+  font-variant-numeric: tabular-nums;
+  transition: color .15s ease, border-color .15s ease;
+}
+.version-badge:hover{ color: var(--gold); border-color: rgba(255,178,32,.4); }
+
+/* ---------------- changelog modal ---------------- */
+.changelog-list{ display:flex; flex-direction:column; gap:16px; }
+.changelog-entry{
+  background: rgba(255,255,255,.03);
+  border:1px solid var(--line);
+  border-radius:16px;
+  padding:14px 16px;
+}
+.changelog-entry.latest{
+  border-color: rgba(255,178,32,.5);
+  background: linear-gradient(160deg, rgba(255,178,32,.1), rgba(255,61,129,.05));
+}
+.changelog-head{
+  display:flex;
+  align-items:baseline;
+  gap:10px;
+  flex-wrap:wrap;
+  margin-bottom:8px;
+}
+.changelog-version{
+  font-weight:900;
+  font-size:.9rem;
+  color: var(--gold);
+}
+.changelog-date{
+  font-size:.68rem;
+  color: var(--ink-dim);
+  font-variant-numeric: tabular-nums;
+}
+.changelog-badge{
+  font-size:.6rem;
+  font-weight:800;
+  letter-spacing:.08em;
+  color:#1a1206;
+  background: linear-gradient(120deg, var(--gold), var(--gold-2));
+  padding:2px 9px;
+  border-radius:999px;
+}
+.changelog-entry ul{ margin:0; padding-left:1.2em; }
+.changelog-entry li{ font-size:.76rem; color: var(--ink); line-height:1.6; }
 
 /* ---------------- particles ---------------- */
 .particle-layer{

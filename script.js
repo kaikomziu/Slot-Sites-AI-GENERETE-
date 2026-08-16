@@ -15,6 +15,39 @@
     { id: "star",   ch: "⭐" },
     { id: "lemon",  ch: "🍋" },
   ];
+  /* =========================================================
+     バージョン / 更新履歴
+     変更を加えるたびに、ここに新しいバージョンと日時を追記すること。
+     ========================================================= */
+  const APP_VERSION = "1.3.0";
+  const CHANGELOG = [
+    {
+      version: "1.3.0", date: "2026-08-17",
+      changes: ["サイト内に更新履歴（バージョン表示）機能を追加。フッターのバージョン番号から変更履歴を確認できるように"],
+    },
+    {
+      version: "1.2.0", date: "2026-08-17",
+      changes: [
+        "実績を20種→87種に大幅拡充（スピン/PERFECT/GREAT/JACKPOT/コンボ/生涯スコア/レベル/トリプルPERFECT/ミス経験などの段階的マイルストーン、難易度別チャレンジ、シンボルマスター、隠し実績など13カテゴリ）",
+        "永続化をlocalStorage(主)＋Cookie(副)の二重保存に刷新。片方が消えても記録が絶対に失われない設計に変更",
+        "ブラウザ保存に依存しない手動バックアップ（JSONの書き出し/読み込み）機能を追加",
+      ],
+    },
+    {
+      version: "1.1.0", date: "2026-08-16",
+      changes: [
+        "重大バグ修正：ペイライン判定のインデックスが1コマずれており、TARGETが揃っているのにMISSと表示される不具合を修正",
+        "難易度を全体的に緩和。回転速度を下げ、本物のスロットの「引き込み」を模した許容判定（pull-in）を追加",
+        "実績システム（20種）、レベル/XP/称号システム、Cookie保存を追加",
+        "アンビエントパーティクル、電飾ランプ、コンボ熱量メーターなどビジュアルを強化",
+      ],
+    },
+    {
+      version: "1.0.0", date: "2026-08-16",
+      changes: ["初回リリース：スロット風目押し練習サイトを公開（3リール、PERFECT/GREAT/GOOD/MISS判定、4段階難易度）"],
+    },
+  ];
+
   const PATTERN_LEN = 21;
   const MIN_TARGET_APPEAR = 3; // 難易度を下げるため、狙う絵柄は必ず3回以上出現させる
 
@@ -397,6 +430,10 @@
   const backupBtn = $("#backupBtn");
   const restoreBtn = $("#restoreBtn");
   const restoreFileInput = $("#restoreFileInput");
+  const versionBtn = $("#versionBtn");
+  const changelogModal = $("#changelogModal");
+  const changelogClose = $("#changelogClose");
+  const changelogList = $("#changelogList");
 
   reels.forEach((r, i) => {
     r.stripEl = document.getElementById("strip" + i);
@@ -857,6 +894,22 @@
   function openAchModal() { renderAchModal(); achModal.classList.add("open"); }
   function closeAchModal() { achModal.classList.remove("open"); }
 
+  /* ---------- changelog modal ---------- */
+  function renderChangelog() {
+    if (!changelogList) return;
+    changelogList.innerHTML = CHANGELOG.map((entry, i) => `
+      <div class="changelog-entry ${i === 0 ? "latest" : ""}">
+        <div class="changelog-head">
+          <span class="changelog-version">v${entry.version}</span>
+          <span class="changelog-date">${entry.date}</span>
+          ${i === 0 ? `<span class="changelog-badge">最新</span>` : ""}
+        </div>
+        <ul>${entry.changes.map((c) => `<li>${c}</li>`).join("")}</ul>
+      </div>`).join("");
+  }
+  function openChangelogModal() { renderChangelog(); changelogModal.classList.add("open"); }
+  function closeChangelogModal() { changelogModal.classList.remove("open"); }
+
   /* ---------- marquee ---------- */
   function buildMarqueeText() {
     const lv = levelForXp(stats.xp);
@@ -930,7 +983,7 @@
     } else if (key === "z") stopReel(0);
     else if (key === "x") stopReel(1);
     else if (key === "c") stopReel(2);
-    else if (key === "escape") closeAchModal();
+    else if (key === "escape") { closeAchModal(); closeChangelogModal(); }
   });
 
   soundBtn.addEventListener("click", () => {
@@ -952,6 +1005,10 @@
   achBtn.addEventListener("click", () => { ensureAudio(); openAchModal(); });
   achClose.addEventListener("click", closeAchModal);
   achModal.addEventListener("click", (e) => { if (e.target === achModal) closeAchModal(); });
+
+  if (versionBtn) versionBtn.addEventListener("click", openChangelogModal);
+  if (changelogClose) changelogClose.addEventListener("click", closeChangelogModal);
+  if (changelogModal) changelogModal.addEventListener("click", (e) => { if (e.target === changelogModal) closeChangelogModal(); });
 
   if (backupBtn) backupBtn.addEventListener("click", exportBackup);
   if (restoreBtn && restoreFileInput) {
@@ -987,5 +1044,6 @@
   setupAmbientParticles();
   updatePlayerUI();
   refreshMarquee();
+  if (versionBtn) versionBtn.textContent = `v${APP_VERSION} · ${CHANGELOG[0].date}`;
   requestAnimationFrame(loop);
 })();
