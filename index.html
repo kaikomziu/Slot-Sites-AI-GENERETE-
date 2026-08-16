@@ -14,6 +14,7 @@
   <div class="beam beam2"></div>
   <div class="beam beam3"></div>
   <div class="grid-floor"></div>
+  <div class="ambient-particles" id="ambientLayer"></div>
 </div>
 
 <div class="app">
@@ -43,6 +44,17 @@
     </div>
   </header>
 
+  <div class="player-bar">
+    <div class="level-badge">Lv.<span id="levelVal">1</span></div>
+    <div class="player-info">
+      <div class="player-title" id="titleVal">見習いプレイヤー</div>
+      <div class="xp-bar"><div class="xp-fill" id="xpFill"></div></div>
+    </div>
+    <button class="ach-btn" id="achBtn">🏆 実績</button>
+  </div>
+
+  <div class="marquee"><div class="marquee-track" id="marqueeTrack"></div></div>
+
   <main class="stage">
 
     <section class="target-panel">
@@ -53,6 +65,7 @@
 
     <section class="cabinet">
       <div class="cabinet-glow"></div>
+      <div class="cabinet-lights" id="cabinetLights"></div>
 
       <div class="payline-tag left">PAY LINE</div>
       <div class="payline-tag right">PAY LINE</div>
@@ -111,10 +124,10 @@
       <div class="difficulty-select">
         <span class="panel-label">難易度</span>
         <div class="diff-btns" id="diffBtns">
-          <button class="diff-btn" data-speed="6">EASY</button>
-          <button class="diff-btn active" data-speed="10">NORMAL</button>
-          <button class="diff-btn" data-speed="15">HARD</button>
-          <button class="diff-btn" data-speed="22">鬼</button>
+          <button class="diff-btn" data-key="easy" data-speed="4">EASY</button>
+          <button class="diff-btn active" data-key="normal" data-speed="6">NORMAL</button>
+          <button class="diff-btn" data-key="hard" data-speed="9">HARD</button>
+          <button class="diff-btn" data-key="oni" data-speed="13">鬼</button>
         </div>
       </div>
 
@@ -138,6 +151,19 @@
 </div>
 
 <div class="particle-layer" id="particleLayer"></div>
+<div class="toast-layer" id="toastLayer"></div>
+<div class="levelup-banner" id="levelupBanner"></div>
+
+<div class="modal-overlay" id="achModal">
+  <div class="modal-panel">
+    <div class="modal-header">
+      <h2>🏆 実績 &amp; 記録</h2>
+      <button class="modal-close" id="achClose">✕</button>
+    </div>
+    <div class="modal-stats-grid" id="modalStatsGrid"></div>
+    <div class="ach-grid" id="achGrid"></div>
+  </div>
+</div>
 
 <script src="script.js"></script>
 </body>
